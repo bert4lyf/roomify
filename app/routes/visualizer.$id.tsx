@@ -18,6 +18,24 @@ const VisualizerId = () => {
 
     const [isProcessing, setIsProcessing] = useState(false);
     const [currentImage, setCurrentImage] = useState<string | null>(null);
+    const [shareOpen, setShareOpen] = useState(false);
+    const [copied, setCopied] = useState(false);
+
+    const shareContainerRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (!shareOpen) return;
+
+        const onClickOutside = (event: MouseEvent) => {
+            const target = event.target as Node;
+            if (shareContainerRef.current && !shareContainerRef.current.contains(target)) {
+                setShareOpen(false);
+            }
+        };
+
+        window.addEventListener("mousedown", onClickOutside);
+        return () => window.removeEventListener("mousedown", onClickOutside);
+    }, [shareOpen]);
 
     const handleBack = () => navigate('/');
     const handleExport = () => {
@@ -30,6 +48,44 @@ const VisualizerId = () => {
         link.click();
         document.body.removeChild(link);
     }
+
+    const getShareInfo = () => {
+        if (typeof window === "undefined") {
+            return { url: "", text: "" };
+        }
+
+        const url = window.location.href;
+        const title = project?.name || `Roomify project`;
+        const text = `Check out my Roomify design: ${title}\n${url}`;
+
+        return { url, text };
+    };
+
+    const handleShareWhatsApp = () => {
+        const { text } = getShareInfo();
+        const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+        window.open(whatsappUrl, "_blank");
+        setShareOpen(false);
+    };
+
+    const handleShareEmail = () => {
+        const { text } = getShareInfo();
+        const mailto = `mailto:?subject=${encodeURIComponent("Check out my Roomify design")}&body=${encodeURIComponent(text)}`;
+        window.location.href = mailto;
+        setShareOpen(false);
+    };
+
+    const handleCopyLink = async () => {
+        const { url } = getShareInfo();
+        try {
+            await navigator.clipboard.writeText(url);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            // ignore
+        }
+        setShareOpen(false);
+    };
 
     const runGeneration = async (item: DesignItem) => {
         if(!id || !item.sourceImage) return;
@@ -132,7 +188,7 @@ const VisualizerId = () => {
                             <p className="note">Created by You</p>
                         </div>
 
-                        <div className="panel-actions">
+                        <div className="panel-actions relative" ref={shareContainerRef}>
                             <Button
                                 size="sm"
                                 onClick={handleExport}
@@ -141,10 +197,41 @@ const VisualizerId = () => {
                             >
                                 <Download className="w-4 h-4 mr-2" /> Export
                             </Button>
-                            <Button size="sm" onClick={() => {}} className="share">
+
+                            <Button
+                                size="sm"
+                                onClick={() => setShareOpen((prev) => !prev)}
+                                className="share"
+                            >
                                 <Share2 className="w-4 h-4 mr-2" />
                                 Share
                             </Button>
+
+                            {shareOpen && (
+                                <div className="absolute right-0 mt-2 w-44 rounded-xl border border-zinc-200 bg-white shadow-xl p-2 z-20">
+                                    <button
+                                        type="button"
+                                        className="w-full text-left px-3 py-2 text-sm hover:bg-zinc-50 rounded-lg"
+                                        onClick={handleShareWhatsApp}
+                                    >
+                                        Share via WhatsApp
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="w-full text-left px-3 py-2 text-sm hover:bg-zinc-50 rounded-lg"
+                                        onClick={handleShareEmail}
+                                    >
+                                        Share via Email
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="w-full text-left px-3 py-2 text-sm hover:bg-zinc-50 rounded-lg"
+                                        onClick={handleCopyLink}
+                                    >
+                                        {copied ? "Link copied!" : "Copy link"}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -190,7 +277,7 @@ const VisualizerId = () => {
                                     <ReactCompareSliderImage src={project?.sourceImage} alt="before" className="compare-img" />
                                 }
                                 itemTwo={
-                                    <ReactCompareSliderImage src={currentImage || project?.renderedImage} alt="after" className="compare-img" />
+                                    <ReactCompareSliderImage src={currentImage ?? project?.renderedImage ?? undefined} alt="after" className="compare-img" />
                                 }
                             />
                         ) : (

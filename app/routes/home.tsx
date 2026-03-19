@@ -3,7 +3,7 @@ import Navbar from "../../components/Navbar";
 import {ArrowRight, ArrowUpRight, Clock, Layers} from "lucide-react";
 import Button from "../../components/ui/Button";
 import Upload from "../../components/Upload";
-import {useNavigate} from "react-router";
+import {useNavigate, useOutletContext} from "react-router";
 import {useEffect, useRef, useState} from "react";
 import {createProject, getProjects} from "../../lib/puter.action";
 
@@ -16,44 +16,54 @@ export function meta({}: Route.MetaArgs) {
 
 export default function Home() {
     const navigate = useNavigate();
+    const { isSignedIn, userName, userId, signIn } = useOutletContext<AuthContext>();
     const [projects, setProjects] = useState<DesignItem[]>([]);
     const isCreatingProjectRef = useRef(false);
 
     const handleUploadComplete = async (base64Image: string) => {
         try {
-
-            if(isCreatingProjectRef.current) return false;
+            if (isCreatingProjectRef.current) return false;
             isCreatingProjectRef.current = true;
+
             const newId = Date.now().toString();
             const name = `Residence ${newId}`;
 
-            const newItem = {
-                id: newId, name, sourceImage: base64Image,
+            const newItem: DesignItem = {
+                id: newId,
+                name,
+                sourceImage: base64Image,
                 renderedImage: undefined,
-                timestamp: Date.now()
-            }
+                timestamp: Date.now(),
+                ownerId: userId ?? null,
+                sharedBy: userName ?? undefined,
+            };
 
             const saved = await createProject({ item: newItem, visibility: 'private' });
+            const projectToUse = saved ?? newItem;
 
-            if(!saved) {
-                console.error("Failed to create project");
-                return false;
-            }
-
-            setProjects((prev) => [saved, ...prev]);
+            setProjects((prev) => [projectToUse, ...prev]);
 
             navigate(`/visualizer/${newId}`, {
                 state: {
-                    initialImage: saved.sourceImage,
-                    initialRendered: saved.renderedImage || null,
-                    name
-                }
+                    initialImage: projectToUse.sourceImage,
+                    initialRendered: projectToUse.renderedImage || null,
+                    name,
+                },
             });
 
             return true;
         } finally {
             isCreatingProjectRef.current = false;
         }
+    }
+
+    const handleGetStarted = async () => {
+        if (!isSignedIn) {
+            const signed = await signIn();
+            if (!signed) return;
+        }
+
+        document.getElementById('upload')?.scrollIntoView({ behavior: 'smooth' });
     }
 
     useEffect(() => {
@@ -86,7 +96,14 @@ export default function Home() {
               </p>
 
               <div className="actions">
-                  <a href="#upload" className="cta">
+                  <a
+                      href="#upload"
+                      className="cta"
+                      onClick={(e) => {
+                          e.preventDefault();
+                          void handleGetStarted();
+                      }}
+                  >
                       Start Building <ArrowRight className="icon" />
                   </a>
 
@@ -123,11 +140,10 @@ export default function Home() {
                   </div>
 
                   <div className="projects-grid">
-                      {projects.map(({id, name, renderedImage, sourceImage, timestamp}) => (
-                          <div key={id} className="project-card group" onClick={() => navigate(`/visualizer/${id}`)}>
+                      {projects.map((project) => (
+                          <div key={project.id} className="project-card group" onClick={() => navigate(`/visualizer/${project.id}`)}>
                               <div className="preview">
-                                  <img  src={renderedImage || sourceImage} alt="Project"
-                                  />
+                                  <img src={project.renderedImage || project.sourceImage} alt="Project" />
 
                                   <div className="badge">
                                       <span>Community</span>
@@ -136,12 +152,19 @@ export default function Home() {
 
                               <div className="card-body">
                                   <div>
-                                      <h3>{name}</h3>
+                                      <h3>{project.name}</h3>
 
                                       <div className="meta">
                                           <Clock size={12} />
-                                          <span>{new Date(timestamp).toLocaleDateString()}</span>
-                                          <span>By JS Mastery</span>
+                                          <span>{new Date(project.timestamp).toLocaleDateString()}</span>
+                                          <span>
+                                              By {
+                                                  project.sharedBy ||
+                                                  (project.ownerId === userId
+                                                      ? userName || "You"
+                                                      : "Community")
+                                              }
+                                          </span>
                                       </div>
                                   </div>
                                   <div className="arrow">
